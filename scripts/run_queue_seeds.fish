@@ -16,8 +16,9 @@
 #   fish scripts/run_queue_seeds.fish                                  # default 9 runs
 #   fish scripts/run_queue_seeds.fish --deterministic                  # same, deterministic GPU algorithms
 #   fish scripts/run_queue_seeds.fish --runs "frege:42 frege:42" --deterministic   # any list of format:seed
+#   fish scripts/run_queue_seeds.fish --runs "frege:42" --deterministic --save-all-epochs   # + weights after every epoch
 
-argparse 'd/deterministic' 'r/runs=' -- $argv; or exit 2
+argparse 'd/deterministic' 'r/runs=' 's/save-all-epochs' -- $argv; or exit 2
 
 set -l root (realpath (dirname (status filename))/..)
 cd $root; or exit 1
@@ -44,6 +45,12 @@ set -l det_label no
 if set -q _flag_deterministic
     set det_args --deterministic
     set det_label yes
+end
+set -l save_args
+set -l save_label no
+if set -q _flag_save_all_epochs
+    set save_args --save-all-epochs
+    set save_label yes
 end
 set -l n_runs (count $runs)
 
@@ -90,7 +97,7 @@ set -l manifest reports/queues/$queue_id.tsv
 printf 'format\tseed\trun_id\tstatus\trc\tstart\tend\tlog\tdeterministic\n' > $manifest
 echo "["(stamp)"] queue $queue_id -> $manifest"
 
-echo "["(stamp)"] runs: $runs | deterministic: $det_label"
+echo "["(stamp)"] runs: $runs | deterministic: $det_label | save all epochs: $save_label"
 
 set -l failures
 set -l n_ok 0
@@ -115,6 +122,7 @@ for r in $runs
             echo "##### QUEUE $queue_id | run $name | start $t0"
             echo "##### git: "(git rev-parse --short HEAD)" | uncommitted files: "(git status --porcelain | count)
             echo "##### deterministic: $det_label"
+            echo "##### save all epochs: $save_label"
             echo "##### GPU STATE AT START"
             gpu_state
             echo "#####"
@@ -124,7 +132,7 @@ for r in $runs
         nvidia-smi --query-gpu=timestamp,power.draw,enforced.power.limit,pstate,clocks.sm,clocks.mem,temperature.gpu,utilization.gpu,memory.used,clocks_event_reasons.active --format=csv -l 15 > $gpulog 2>&1 &
         set -l gpu_pid $last_pid
 
-        $py -u src/22_train_ce.py --format $fmt --seed $seed --run-id $run_id $det_args 2>&1 | tee -a $log
+        $py -u src/22_train_ce.py --format $fmt --seed $seed --run-id $run_id $det_args $save_args 2>&1 | tee -a $log
         set -l rc $pipestatus[1]
 
         kill $gpu_pid 2>/dev/null

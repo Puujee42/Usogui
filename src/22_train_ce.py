@@ -303,6 +303,10 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Runs 3 train steps + tiny eval on 64 rows per split without saving production artifacts")
     parser.add_argument("--run-id", default=None,
                         help="YYYYmmdd-HHMMSS; default: current local time. Artifacts are named ce_<fmt>_seed<N>_<run_id>")
+    parser.add_argument("--save-all-epochs", action="store_true",
+                        help="Also save model weights after EVERY epoch to checkpoints/<run>_epochs/epoch_<k>.pt "
+                             "(weights + metadata, no optimizer state, ~0.6 GB each). Best-checkpoint selection, "
+                             "history, ladder rows and best_model.pt are unchanged. Off by default.")
     parser.add_argument("--deterministic", action="store_true",
                         help="Deterministic GPU algorithms (repeatable runs; slower). Use for final thesis runs.")
     args = parser.parse_args()
@@ -317,6 +321,9 @@ def main():
     if not args.dry_run:
         # the log is created by the caller (tee) before this process starts, so it is not checked here
         taken = [p for k, p in paths.items() if k != "log" and p.exists()]
+        epochs_dir = paths["ckpt_dir"].parent / (paths["ckpt_dir"].name + "_epochs")
+        if args.save_all_epochs and epochs_dir.exists():
+            taken.append(epochs_dir)
         if taken:
             sys.exit("refusing to overwrite an existing run; these already exist:\n  " + "\n  ".join(map(str, taken)))
 
@@ -330,6 +337,8 @@ def main():
     print(f"Run id: {run_id} | Checkpoint dir: {paths['ckpt_dir'].relative_to(ROOT)}")
     print(f"Deterministic: {args.deterministic} | torch {torch.__version__} (CUDA {torch.version.cuda}) | "
           f"CUBLAS_WORKSPACE_CONFIG={os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}")
+    if args.save_all_epochs:  # printed only when the flag is on, so logs of flag-off runs are unchanged
+        print(f"Save all epochs: weights after every epoch -> {paths['ckpt_dir'].name}_epochs/ (dry-run: disabled)")
     if args.dry_run:
         print(">>> DRY-RUN MODE: 3 train steps + 64 rows/eval split (no production artifacts overwritten) <<<")
     print("=" * 80)
@@ -527,6 +536,25 @@ def main():
                     "deterministic": args.deterministic,
                 }, ckpt_dir / "best_model.pt")
                 tokenizer.save_pretrained(ckpt_dir)
+
+        # Optional per-epoch weights (diagnostics only). Runs AFTER selection and touches no RNG, model or optimizer
+        # state, so history, ladder rows and best_model.pt tensors are identical with or without the flag.
+        if args.save_all_epochs and not args.dry_run:
+            epochs_dir = ckpt_dir.parent / (ckpt_dir.name + "_epochs")
+            epochs_dir.mkdir(parents=True, exist_ok=True)
+            torch.save({
+                "epoch": epoch,
+                "model_state_dict": model.state_dict(),
+                "val_template_recall": vt_recall,
+                "val_template_auc": vt_auc,
+                "threshold": thr,  # this epoch's own val_template threshold (section 4 rule)
+                "is_best_so_far": is_best,
+                "pooling": args.pooling,
+                "format": args.format,
+                "seed": args.seed,
+                "run_id": run_id,
+                "deterministic": args.deterministic,
+            }, epochs_dir / f"epoch_{epoch}.pt")
 
         history_records.append({
             "epoch": epoch,
