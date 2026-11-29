@@ -211,6 +211,7 @@ rule (F1 fires, §6a).
   higher val_template AUC, then the earlier epoch. BIPIA is F2 and is never a selection source; its picks are shown
   for comparison only.
 - **Files:** script `scratchpad/epoch_informativeness.py`; output `epoch_informativeness.csv`, `epoch_scores.npz`.
+  Copy (with log and `SHA256SUMS`, verified identical): `~/usogui_scratch_backup/between_epoch_20261129/`.
 
 **Per-epoch scores**
 
