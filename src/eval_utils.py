@@ -177,8 +177,15 @@ def evaluate_all_splits(
     threshold: float,
     eval_splits: Optional[list] = None,
     save_to_csv: bool = True,
+    run_id: str = "legacy",
+    deterministic: Optional[bool] = None,
 ) -> pd.DataFrame:
-    """Evaluate predictions on all splits at a fixed threshold and optionally append to reports/ladder_results.csv."""
+    """Evaluate predictions on all splits at a fixed threshold and optionally append to reports/ladder_results.csv.
+
+    run_id identifies the training run (see src/run_ids.py). Rows are replaced only when (model, format, split,
+    run_id) all match, so two runs of the same model/format/seed never overwrite each other. Rows written before
+    run ids existed are read as run_id "legacy"; callers that pass no run_id keep the old replace-in-place behaviour.
+    """
     if eval_splits is None:
         eval_splits = ["val", "val_template", "test", "test_template", "test_real", "test_ood"]
         
@@ -255,6 +262,8 @@ def evaluate_all_splits(
         rec = {
             "model": model_name,
             "format": fmt,
+            "run_id": run_id,
+            "deterministic": deterministic,  # None for callers that do not train (e.g. TF-IDF); blank in older rows
             "split": split_name,
             "n": n_samples,
             "threshold": round(threshold, 4),
@@ -281,11 +290,14 @@ def evaluate_all_splits(
     if save_to_csv:
         REPORTS.mkdir(parents=True, exist_ok=True)
         if LADDER_RESULTS_PATH.exists():
-            existing = pd.read_csv(LADDER_RESULTS_PATH)
-            # Remove any previous records for same (model, format, split)
-            keys = set(zip(results_df["model"], results_df["format"], results_df["split"]))
+            existing = pd.read_csv(LADDER_RESULTS_PATH, dtype={"run_id": str})
+            if "run_id" not in existing.columns:
+                existing.insert(2, "run_id", "legacy")
+            existing["run_id"] = existing["run_id"].fillna("legacy")
+            # Remove any previous records for same (model, format, split, run_id)
+            keys = set(zip(results_df["model"], results_df["format"], results_df["split"], results_df["run_id"]))
             keep = [
-                (r["model"], r["format"], r["split"]) not in keys
+                (r["model"], r["format"], r["split"], r["run_id"]) not in keys
                 for _, r in existing.iterrows()
             ]
             merged = pd.concat([existing[keep], results_df], ignore_index=True)

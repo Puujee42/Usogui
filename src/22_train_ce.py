@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from eval_utils import evaluate_all_splits, format_input, select_threshold_max_fpr  # noqa: E402
+from run_ids import LEGACY, RUN_ID_RE, artifact_paths, new_run_id  # noqa: E402
 
 PROCESSED = ROOT / "data" / "processed"
 REPORTS = ROOT / "reports"
@@ -65,6 +66,19 @@ def set_seed(seed: int):
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+
+
+def enable_determinism():
+    """Make GPU training repeatable (same seed -> same weights). Repeatable is not low-noise: seeds still differ.
+
+    CUBLAS_WORKSPACE_CONFIG must be set before the first cuBLAS call; main() calls this before any CUDA work.
+    use_deterministic_algorithms(True) makes PyTorch raise an error on any op without a deterministic
+    implementation, so a run cannot silently fall back to a non-deterministic kernel.
+    """
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.use_deterministic_algorithms(True)
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
 
 
 class ModernBertClassifier(nn.Module):
@@ -287,7 +301,24 @@ def main():
     parser.add_argument("--grad-clip", type=float, default=float(cfg.get("grad_clip", 1.0)), help="Gradient clipping norm")
     parser.add_argument("--model-name", default=cfg.get("model_name", "answerdotai/ModernBERT-base"), help="Pretrained model ID")
     parser.add_argument("--dry-run", action="store_true", help="Runs 3 train steps + tiny eval on 64 rows per split without saving production artifacts")
+    parser.add_argument("--run-id", default=None,
+                        help="YYYYmmdd-HHMMSS; default: current local time. Artifacts are named ce_<fmt>_seed<N>_<run_id>")
+    parser.add_argument("--deterministic", action="store_true",
+                        help="Deterministic GPU algorithms (repeatable runs; slower). Use for final thesis runs.")
     args = parser.parse_args()
+    if args.deterministic:
+        enable_determinism()
+
+    # Run id: every artifact of this run carries it, and an existing run is never overwritten.
+    run_id = args.run_id or new_run_id()
+    if run_id == LEGACY or not RUN_ID_RE.match(run_id):
+        sys.exit(f"invalid --run-id {run_id!r}: must be YYYYmmdd-HHMMSS ('{LEGACY}' is reserved for pre-run-id files)")
+    paths = artifact_paths(args.format, args.seed, run_id)
+    if not args.dry_run:
+        # the log is created by the caller (tee) before this process starts, so it is not checked here
+        taken = [p for k, p in paths.items() if k != "log" and p.exists()]
+        if taken:
+            sys.exit("refusing to overwrite an existing run; these already exist:\n  " + "\n  ".join(map(str, taken)))
 
     set_seed(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -296,6 +327,9 @@ def main():
     print("LADDER STEP 3: ModernBERT-base Cross-Entropy Fine-Tuning")
     print(f"Format: {args.format} | Seed: {args.seed} | Epochs: {args.epochs} | Pooling: {args.pooling}")
     print(f"Device: {device} | Model: {args.model_name} | Batch size: {args.batch_size} | LR: {args.lr}")
+    print(f"Run id: {run_id} | Checkpoint dir: {paths['ckpt_dir'].relative_to(ROOT)}")
+    print(f"Deterministic: {args.deterministic} | torch {torch.__version__} (CUDA {torch.version.cuda}) | "
+          f"CUBLAS_WORKSPACE_CONFIG={os.environ.get('CUBLAS_WORKSPACE_CONFIG', 'unset')}")
     if args.dry_run:
         print(">>> DRY-RUN MODE: 3 train steps + 64 rows/eval split (no production artifacts overwritten) <<<")
     print("=" * 80)
@@ -376,7 +410,7 @@ def main():
     best_threshold = 0.5
     best_epoch = -1
     history_records = []
-    ckpt_dir = ROOT / "checkpoints" / f"ce_{args.format}_seed{args.seed}"
+    ckpt_dir = paths["ckpt_dir"]
 
     num_epochs = 1 if args.dry_run else args.epochs
     global_step = 0
@@ -489,6 +523,8 @@ def main():
                     "pooling": args.pooling,
                     "format": args.format,
                     "seed": args.seed,
+                    "run_id": run_id,
+                    "deterministic": args.deterministic,
                 }, ckpt_dir / "best_model.pt")
                 tokenizer.save_pretrained(ckpt_dir)
 
@@ -507,9 +543,11 @@ def main():
     # Save history and plot
     history_df = pd.DataFrame(history_records)
     if not args.dry_run:
-        history_path = REPORTS / f"ce_{args.format}_seed{args.seed}_history.csv"
+        history_df.insert(0, "run_id", run_id)
+        history_df.insert(1, "deterministic", args.deterministic)
+        history_path = paths["history"]
         history_df.to_csv(history_path, index=False)
-        fig_path = FIGURES / f"ce_{args.format}_seed{args.seed}.png"
+        fig_path = paths["figure"]
         plot_training_history(history_df, fig_path)
         print(f"\nHistory saved to {history_path}")
         print(f"Plot saved to {fig_path}")
@@ -522,9 +560,12 @@ def main():
     print("=" * 80)
 
     if not args.dry_run and (ckpt_dir / "best_model.pt").exists():
-        ckpt = torch.load(ckpt_dir / "best_model.pt", weights_only=False)
+        # map_location="cpu": the checkpoint also holds the optimizer state; loading it onto the GPU added ~1.7 GiB
+        # during final evaluation and caused a CUDA OOM on 2026-11-24. load_state_dict copies weights to the GPU model.
+        ckpt = torch.load(ckpt_dir / "best_model.pt", weights_only=False, map_location="cpu")
         model.load_state_dict(ckpt["model_state_dict"])
         best_threshold = ckpt.get("threshold", best_threshold)
+        del ckpt
 
     model.eval()
     all_eval_probs = {}
@@ -557,6 +598,8 @@ def main():
         threshold=best_threshold,
         eval_splits=EVAL_SPLITS,
         save_to_csv=not args.dry_run,
+        run_id=run_id,
+        deterministic=args.deterministic,
     )
 
     cols_to_print = ["split", "n", "threshold", "auc", "recall", "precision", "f1", "fpr", "hn_fpr", "hn_test_only_fpr",
@@ -567,9 +610,10 @@ def main():
 
     # Save test_real and test_template embeddings for UMAP
     if not args.dry_run and "test_real" in saved_embeddings and "test_template" in saved_embeddings:
-        emb_file = EMBEDDINGS / f"ce_{args.format}_seed{args.seed}.npz"
+        emb_file = paths["embeddings"]
         np.savez_compressed(
             emb_file,
+            run_id=run_id,
             test_real_embeddings=saved_embeddings["test_real"],
             test_real_label=eval_dfs["test_real"]["label"].to_numpy(),
             test_real_attack_family=eval_dfs["test_real"]["attack_family"].to_numpy(),
