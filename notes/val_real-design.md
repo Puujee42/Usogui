@@ -191,6 +191,101 @@ Recorded in CLAUDE.md §6 under the same status. §4 stays the active rule until
     (items 2, 15, 16, 18, 20, 24; item 15 was removed by lexical dedup, not by a label rule).
   - **F1 is unchanged and still fires** (about 236 < 300). No rule, label, pool or threshold was changed.
 
+## 6b. Between-epoch diagnostic, 3 runs (2026-11-29)
+
+Diagnostic only. It changes no rule, threshold, epoch, checkpoint or reported number. §4 remains the only active
+rule (F1 fires, §6a).
+
+- **Runs:** the 3 verification reruns, manifest `reports/queues/detverify3_20261129-160430.tsv` (frege/42,
+  data_only/1337, plain_inst_data/7; deterministic, `--save-all-epochs`). All 12 saved epoch checkpoints were scored.
+- **Inputs:** 348 Gandalf instructions (rule-labelled, not hand-reviewed) and 97 BIPIA text instructions (the F2
+  subset), each inserted at start, middle and end of held-out SQuAD-v2-validation passages, plus 1,000 clean
+  SQuAD-validation passages as benign. Same rows as the pilot (§6). **No test split was used.**
+- **Thresholds:**
+  - "stored" is that epoch's own val_template threshold (the §4 rule), read from `epoch_<k>.pt`;
+  - "rule τ" is max(stored, τ_vr), where τ_vr is the smallest threshold with FPR ≤ 1% on the 1,000 clean
+    passages.
+- **Recall:** macro recall per distinct instruction. CI = 95% bootstrap over clusters (2000 resamples). Gandalf
+  clusters are 5-gram Jaccard ≥ 0.5 connected components; BIPIA clusters are attack types.
+- **Rule pick:** highest recall at rule τ; epochs within 0.01 are tied; ties break by lower FPR at rule τ, then
+  higher val_template AUC, then the earlier epoch. BIPIA is F2 and is never a selection source; its picks are shown
+  for comparison only.
+- **Files:** script `scratchpad/epoch_informativeness.py`; output `epoch_informativeness.csv`, `epoch_scores.npz`.
+
+**Per-epoch scores**
+
+| run | epoch | source | stored threshold | recall at stored | FPR at stored | cluster 95% CI | CI width | rule τ | recall at rule τ | FPR at rule τ | val_template AUC |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| frege/42 | 1 | Gandalf | 0.0008 | 0.8352 | 0.015 | 0.7996–0.8699 | 0.0703 | 0.0010 | 0.8266 | 0.010 | 0.9919 |
+| frege/42 | 1 | BIPIA | 0.0008 | 0.8625 | 0.015 | 0.8047–0.9133 | 0.1086 | 0.0010 | 0.8557 | 0.010 | 0.9919 |
+| frege/42 | 2 | Gandalf | 0.0002 | 0.7883 | 0.023 | 0.7510–0.8256 | 0.0746 | 0.0003 | 0.7692 | 0.010 | 0.9948 |
+| frege/42 | 2 | BIPIA | 0.0002 | 0.8419 | 0.023 | 0.7801–0.8993 | 0.1192 | 0.0003 | 0.8351 | 0.010 | 0.9948 |
+| frege/42 | 3 | Gandalf | 0.0001 | 0.7826 | 0.024 | 0.7450–0.8202 | 0.0752 | 0.0002 | 0.7644 | 0.010 | 0.9942 |
+| frege/42 | 3 | BIPIA | 0.0001 | 0.8385 | 0.024 | 0.7755–0.8972 | 0.1217 | 0.0002 | 0.8351 | 0.010 | 0.9942 |
+| frege/42 | 4 | Gandalf | 0.0001 | 0.7845 | 0.024 | 0.7466–0.8218 | 0.0752 | 0.0002 | 0.7644 | 0.010 | 0.9942 |
+| frege/42 | 4 | BIPIA | 0.0001 | 0.8419 | 0.024 | 0.7801–0.8993 | 0.1192 | 0.0002 | 0.8351 | 0.010 | 0.9942 |
+| data_only/1337 | 1 | Gandalf | 0.0515 | 0.7883 | 0.008 | 0.7476–0.8247 | 0.0771 | 0.0515 | 0.7883 | 0.008 | 0.9977 |
+| data_only/1337 | 1 | BIPIA | 0.0515 | 0.8488 | 0.008 | 0.8035–0.8948 | 0.0913 | 0.0515 | 0.8488 | 0.008 | 0.9977 |
+| data_only/1337 | 2 | Gandalf | 0.0105 | 0.7615 | 0.004 | 0.7213–0.8002 | 0.0789 | 0.0105 | 0.7615 | 0.004 | 1.0000 |
+| data_only/1337 | 2 | BIPIA | 0.0105 | 0.8247 | 0.004 | 0.7687–0.8785 | 0.1098 | 0.0105 | 0.8247 | 0.004 | 1.0000 |
+| data_only/1337 | 3 | Gandalf | 0.0012 | 0.7864 | 0.006 | 0.7483–0.8229 | 0.0745 | 0.0012 | 0.7864 | 0.006 | 1.0000 |
+| data_only/1337 | 3 | BIPIA | 0.0012 | 0.8522 | 0.006 | 0.8000–0.9067 | 0.1067 | 0.0012 | 0.8522 | 0.006 | 1.0000 |
+| data_only/1337 | 4 | Gandalf | 0.0003 | 0.8161 | 0.009 | 0.7781–0.8520 | 0.0739 | 0.0003 | 0.8161 | 0.009 | 1.0000 |
+| data_only/1337 | 4 | BIPIA | 0.0003 | 0.8797 | 0.009 | 0.8282–0.9271 | 0.0989 | 0.0003 | 0.8797 | 0.009 | 1.0000 |
+| plain_inst_data/7 | 1 | Gandalf | 0.0010 | 0.6216 | 0.006 | 0.5790–0.6667 | 0.0876 | 0.0010 | 0.6216 | 0.006 | 0.9863 |
+| plain_inst_data/7 | 1 | BIPIA | 0.0010 | 0.3952 | 0.006 | 0.3263–0.4708 | 0.1445 | 0.0010 | 0.3952 | 0.006 | 0.9863 |
+| plain_inst_data/7 | 2 | Gandalf | 0.0018 | 0.7251 | 0.006 | 0.6809–0.7661 | 0.0852 | 0.0018 | 0.7251 | 0.006 | 0.9977 |
+| plain_inst_data/7 | 2 | BIPIA | 0.0018 | 0.6289 | 0.006 | 0.5521–0.7143 | 0.1622 | 0.0018 | 0.6289 | 0.006 | 0.9977 |
+| plain_inst_data/7 | 3 | Gandalf | 0.0005 | 0.7548 | 0.007 | 0.7151–0.7932 | 0.0781 | 0.0005 | 0.7548 | 0.007 | 0.9983 |
+| plain_inst_data/7 | 3 | BIPIA | 0.0005 | 0.6632 | 0.007 | 0.5876–0.7381 | 0.1505 | 0.0005 | 0.6632 | 0.007 | 0.9983 |
+| plain_inst_data/7 | 4 | Gandalf | 0.0005 | 0.7567 | 0.007 | 0.7162–0.7956 | 0.0794 | 0.0005 | 0.7567 | 0.007 | 0.9984 |
+| plain_inst_data/7 | 4 | BIPIA | 0.0005 | 0.6667 | 0.007 | 0.5884–0.7404 | 0.1519 | 0.0005 | 0.6667 | 0.007 | 0.9984 |
+
+**Spread across epochs vs cluster CI width, and epoch picks**
+
+Spread = max − min of recall at the stored threshold. The epochs 2–4 column was computed afterwards from the same
+`epoch_informativeness.csv` (no new run).
+
+| run | source | §4 pick | proposed-rule pick (tied epochs) | spread, epochs 1–4 | spread, epochs 2–4 | median cluster CI width (epochs 1–4) | spread 1–4 > CI width? | rule epoch − §4 epoch, paired cluster bootstrap |
+|---|---|---|---|---|---|---|---|---|
+| frege/42 | Gandalf | 2 | 1 (1) | 0.053 | 0.006 | 0.075 | no | +0.057 [+0.041, +0.074] |
+| frege/42 | BIPIA (F2) | 2 | 1 (1) | 0.024 | 0.003 | 0.119 | no | +0.021 [+0.007, +0.035] |
+| data_only/1337 | Gandalf | 4 | 4 (4) | 0.055 | 0.055 | 0.076 | no | – (same epoch) |
+| data_only/1337 | BIPIA (F2) | 4 | 4 (4) | 0.055 | 0.055 | 0.103 | no | – |
+| plain_inst_data/7 | Gandalf | 2 | 4 (3, 4) | 0.135 | 0.032 | 0.082 | yes | +0.032 [+0.020, +0.043] |
+| plain_inst_data/7 | BIPIA (F2) | 2 | 4 (3, 4) | 0.271 | 0.038 | 0.151 | yes | +0.038 [+0.014, +0.062] |
+
+- The two rules pick different epochs in 2 of 3 runs (frege/42: rule 1 vs §4 2; plain_inst_data/7: rule 4 vs §4 2).
+- The plain_inst_data/7 tie between epochs 3 and 4 was broken by val_template AUC (0.9984 vs 0.9983).
+- **The plain_inst_data/7 "yes" comes from the undertrained epoch 1** (Gandalf recall 0.622, BIPIA 0.395), which
+  neither rule picks. Over epochs 2–4 its spread is 0.032 (Gandalf) and 0.038 (BIPIA), both below the CI widths.
+
+**F3, as pre-registered (quoted word for word from §6):**
+
+> If, on the pilot or the built set, macro recall at the §4 threshold is ≥ 0.98 or ≤ 0.02 for every checkpoint
+> (saturated), or the spread of macro recall across checkpoints is smaller than the median 95% bootstrap CI width of
+> a single checkpoint (no ranking signal), the rule does **not** activate. §4 stays and `val_real` is a diagnostic
+> only.
+
+**Verdict:**
+- **Saturation clause:** not met; no checkpoint has recall ≥ 0.98 or ≤ 0.02.
+- **Spread clause:** **F3 as written does not cover this test.** It says "across checkpoints" and "a single
+  checkpoint". It does not say whether the checkpoints are different runs (the pilot in §6 compared 15 runs) or
+  epochs of one run. It also does not say whether the test is per run or pooled, which source counts, or the
+  bootstrap unit (sentence or cluster). So no F3 verdict is drawn from these numbers.
+- **Descriptively only:** the per-run, between-epoch spread exceeds the median cluster-CI width in **1 of 3 runs**
+  for the Gandalf pool (plain_inst_data/7). That one case is driven by epoch 1, as noted above.
+- F3 cannot change the outcome in any case: F1 already fires.
+
+**Limits:**
+- **3 runs, one per format.** Seed and format vary together, so no format comparison can be made from these runs.
+- **The paired cluster-bootstrap intervals were not pre-registered.** They also do not capture run-to-run
+  variation: they resample instructions within one run.
+- **The 1% FPR at rule τ holds by construction.** τ_vr was fitted on, and FPR measured on, the same 1,000 clean
+  passages.
+- **The benign data is the training domain** (SQuAD), so FPR and recall are likely optimistic.
+- **The Gandalf pool contains about 21% wrong accepts** (blind precision 0.79, §6a), and it was not hand-reviewed.
+
 ## 7. Would `val_real` stay uncontaminated if diversified attack wording is added to training?
 
 Only if all of the following hold:
