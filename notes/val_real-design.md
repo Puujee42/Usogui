@@ -176,6 +176,20 @@ Recorded in CLAUDE.md §6 under the same status. §4 stays the active rule until
   - it is built outside `data/` until a separate decision says otherwise.
 - This decision is revisited only if a new A4-strict source is added **before** any `val_real` number exists.
   F1 is then re-evaluated once, under the same rule.
+- **Independent precision check, 2026-11-29 (final).**
+  - Setup: a **single labeller** (the project author) hand-labelled **40 Gandalf rows** blind. The rows were drawn
+    at random (seed 2026) from the 920 rows nobody had labelled before (`gandalf_blind40_USER_LABELS.csv`), and
+    the rubric labels were joined only after the human labels were read. The texts matched the blind file after
+    whitespace normalisation; the file has CRLF line endings.
+  - Result: raw agreement 31/40 = 0.775 (chance 0.522), Cohen's kappa 0.53. Precision of the strict rubric's
+    "accept" = 11/14 = 0.79, Wilson 95% interval **0.52–0.92** (wide: only 14 rubric-accepted rows).
+  - Expected genuine in the 301 strict-accepted pool: **about 236 (95% interval 158–278)**. This replaces the
+    earlier estimate of 293 (262–300), which was biased upward because the strict patterns were written after
+    seeing the rows used to estimate them.
+  - The rubric is also **conservative**: it accepted only 11 of the labeller's 17 accepts.
+  - Disagreements: 3 rubric-accept / human-reject (items 22, 38, 39) and 6 rubric-reject / human-accept
+    (items 2, 15, 16, 18, 20, 24; item 15 was removed by lexical dedup, not by a label rule).
+  - **F1 is unchanged and still fires** (about 236 < 300). No rule, label, pool or threshold was changed.
 
 ## 7. Would `val_real` stay uncontaminated if diversified attack wording is added to training?
 
