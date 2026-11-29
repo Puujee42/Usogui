@@ -20,3 +20,4 @@
   and the deepset filter, the `test_real`-only rule, the threshold rule, the template splits and the `val_real` rules
   were all decided in or after that commit. Separately, CLAUDE.md records direct inspection of `test_real` sentences
   from 2026-11-22, so later decisions were made with knowledge of `test_real` regardless of the note.
+- `scripts/demo_detect.py` needs the checkpoint `checkpoints/ce_frege_seed42_20261128-193255` (not in the repo); its timings are not comparable to the latency table, because the GPU may stay at idle clocks for short bursts.
