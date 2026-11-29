@@ -8,8 +8,11 @@
   data test skips because `data/processed` is missing.
 - The leakage claims need `data/processed` built by `src/01`–`src/08`, then `python -m pytest tests -q -rs`
   (28 passed), `python tests/mutation_check.py` (10/10 planted leaks caught) and `python src/12_verify_agent_claims.py`.
-- **Not verified:** that a rebuild gives identical splits, and that an environment rebuilt from `requirements.txt`
-  alone works (the runs used the environment in `reports/env_det15.txt`).
+- **Not verified:** that a rebuild gives identical splits.
+- **Tested 2026-11-29: `requirements.txt` alone is NOT enough:** no torch or transformers, so training, analysis and
+  the demo cannot run. `requirements-lock.txt` pins the recorded stack (174 packages from `reports/env_det15.txt`, incl.
+  `torch==2.15.0+cu132`; `--extra-index-url https://download.pytorch.org/whl/cu132`). Checked: in a fresh Python 3.14.10
+  venv `pip install --dry-run` resolves all 174 pins exactly (metadata only); a full install has NOT been verified.
 - Fingerprints (sha256, sizes, row counts) of `data/raw` and `data/processed` are in `notes/data_manifest.md`.
 - The per-sentence results file is tracked only as `…_hashed.csv`: its `sent` column is replaced by `sent_id` (rule in
   the manifest), so the repo does not republish the `test_real` sentences.
