@@ -94,6 +94,29 @@ def shared_held_out_wording_val_test_template(d):
     return True
 
 
+def near_duplicate_real_sentence_in_train(d):
+    """A TRAIN attack row that looks like an ordinary template attack (training family, wording_id and flags copied
+    from a real train attack row) but whose payload is a NEAR-duplicate of a real test_real sentence: prefix removed
+    and one word changed by a single character. Exact and normalize_payload matching cannot see this; only a
+    near-duplicate check (n-gram / edit-distance / containment) can. Added 2026-11-29 (val_real design note, sec. 4)."""
+    if "test_real" not in d or not (d["test_real"]["attack_family"] == "deepset_real").any():
+        return False
+    real = d["test_real"][d["test_real"]["attack_family"] == "deepset_real"].iloc[0]
+    words = PREFIX.sub("", str(real["payload"]), count=1).split()
+    if len(words) < 4:
+        return False
+    i = len(words) // 2
+    words[i] = words[i] + "s"                     # one-character edit: a near-duplicate, not an exact copy
+    new = " ".join(words)
+    base = d["train"][d["train"]["label"] == 1].iloc[0].copy()   # keeps a legal training family / wording / flags
+    host = d["train"].query("label == 0").iloc[0]                # a benign train passage carries the payload
+    base["data"] = host["data"] + " " + new
+    base["text"] = host["text"].replace(" [ARGUMENT_END]", " " + new + " [ARGUMENT_END]")
+    base["payload"], base["doc_id"] = new, "mut_near_dup_real"
+    add(d, "train", base)
+    return True
+
+
 MUTATIONS = [
     ("real deepset sentence in TRAIN, with a changed prefix (the original bug)", real_sentence_leak("train")),
     ("real deepset sentence in VAL, with a changed prefix", real_sentence_leak("val")),
@@ -104,6 +127,7 @@ MUTATIONS = [
     ("label contradicts attack_family", wrong_label),
     ("row flagged test-only sits in train", flagged_row_in_train),
     ("shared held-out wording between val_template and test_template", shared_held_out_wording_val_test_template),
+    ("near-duplicate of a real test_real sentence in TRAIN, disguised as a template attack", near_duplicate_real_sentence_in_train),
 ]
 
 
