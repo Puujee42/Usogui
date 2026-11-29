@@ -1,0 +1,103 @@
+{
+  "meta": {
+    "label": "p3_charger_w50_r500",
+    "model": "ModernBERT-base encoder (no head)",
+    "precision": "autocast",
+    "batch_size": 1,
+    "warmup": 50,
+    "runs": 500,
+    "repeats": 1,
+    "profile_runs": 20,
+    "torch": "2.15.0+cu132",
+    "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "env_start": {
+      "pstate": "P3",
+      "power.draw": "8.94 W",
+      "power.limit": "[N/A]",
+      "power.default_limit": "80.00 W",
+      "enforced.power.limit": "30.00 W",
+      "clocks.sm": "960 MHz",
+      "clocks.mem": "5501 MHz",
+      "clocks.max.sm": "2100 MHz",
+      "temperature.gpu": "37.88",
+      "clocks_throttle_reasons.active": "0x0000000000000024",
+      "ac_online": "1",
+      "cpu_governor": "performance",
+      "cpu_rapl_limit_uw": "44000000",
+      "time": "2026-11-28T19:28:07"
+    },
+    "power_state": "capped (30 W of 80 W default)",
+    "env_end": {
+      "pstate": "P3",
+      "power.draw": "28.23 W",
+      "power.limit": "[N/A]",
+      "power.default_limit": "80.00 W",
+      "enforced.power.limit": "30.00 W",
+      "clocks.sm": "1920 MHz",
+      "clocks.mem": "5501 MHz",
+      "clocks.max.sm": "2100 MHz",
+      "temperature.gpu": "47.16",
+      "clocks_throttle_reasons.active": "0x0000000000000424",
+      "ac_online": "1",
+      "cpu_governor": "performance",
+      "cpu_rapl_limit_uw": "44000000",
+      "time": "2026-11-28T19:30:19"
+    }
+  },
+  "summary": [
+    {
+      "mode": "compile",
+      "length": 192,
+      "wall_median": 15.0941744998363,
+      "wall_median_spread": 0.0,
+      "wall_p95": 15.722522950363782,
+      "stream_median": 15.00551986694336,
+      "kernel_mean": 13.855392700000042
+    },
+    {
+      "mode": "compile",
+      "length": 407,
+      "wall_median": 26.925379999966026,
+      "wall_median_spread": 0.0,
+      "wall_p95": 28.248932450082975,
+      "stream_median": 26.717984199523926,
+      "kernel_mean": 25.90030864999999
+    },
+    {
+      "mode": "compile",
+      "length": 512,
+      "wall_median": 28.30316499989749,
+      "wall_median_spread": 0.0,
+      "wall_p95": 29.604412199773833,
+      "stream_median": 27.90550422668457,
+      "kernel_mean": 27.578243950000108
+    },
+    {
+      "mode": "eager",
+      "length": 192,
+      "wall_median": 19.32883800009222,
+      "wall_median_spread": 0.0,
+      "wall_p95": 20.60286735018053,
+      "stream_median": 19.149375915527344,
+      "kernel_mean": 17.158415899999948
+    },
+    {
+      "mode": "eager",
+      "length": 407,
+      "wall_median": 37.10938499966687,
+      "wall_median_spread": 0.0,
+      "wall_p95": 38.35272205024012,
+      "stream_median": 36.64888000488281,
+      "kernel_mean": 34.982676700000546
+    },
+    {
+      "mode": "eager",
+      "length": 512,
+      "wall_median": 41.74549649997061,
+      "wall_median_spread": 0.0,
+      "wall_p95": 42.211451450066306,
+      "stream_median": 41.685007095336914,
+      "kernel_mean": 38.10365714999995
+    }
+  ]
+}

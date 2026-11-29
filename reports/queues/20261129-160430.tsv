@@ -1,0 +1,4 @@
+format	seed	run_id	status	rc	start	end	log	deterministic
+frege	42	20261129-160431	ok	0	2026-11-29 16:04:31	2026-11-29 16:24:10	reports/ce_frege_seed42_20261129-160431.log	yes
+data_only	1337	20261129-162411	ok	0	2026-11-29 16:24:11	2026-11-29 16:40:57	reports/ce_data_only_seed1337_20261129-162411.log	yes
+plain_inst_data	7	20261129-164058	ok	0	2026-11-29 16:40:58	2026-11-29 16:59:22	reports/ce_plain_inst_data_seed7_20261129-164058.log	yes
